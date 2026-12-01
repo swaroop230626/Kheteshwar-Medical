@@ -46,12 +46,12 @@ async function fetchAll(page: (from: number, to: number) => Page): Promise<unkno
   return out
 }
 
-function sumByBatch(rows: unknown[]): Map<string, number> {
+function sumByBatch(rows: unknown[], field = 'qty'): Map<string, number> {
   const sums = new Map<string, number>()
   for (const r of rows) {
     if (!isRecord(r)) continue
     const id = r.batch_id
-    const qty = toNum(r.qty)
+    const qty = toNum(r[field])
     if (typeof id === 'string' && qty !== null) sums.set(id, (sums.get(id) ?? 0) + qty)
   }
   return sums
@@ -84,7 +84,7 @@ export function statusesFor(
 }
 
 export async function fetchStockRows(branchId: string): Promise<StockRow[]> {
-  const [batches, medicines, grnItems, billItems, returnItems] = await Promise.all([
+  const [batches, medicines, grnItems, billItems, returnItems, adjustments] = await Promise.all([
     fetchAll((a, b) =>
       supabase
         .from('stock_batches')
@@ -113,11 +113,16 @@ export async function fetchStockRows(branchId: string): Promise<StockRow[]> {
     fetchAll((a, b) =>
       supabase.from('sales_return_items').select('batch_id, qty').eq('branch_id', branchId).order('id').range(a, b),
     ),
+    // stock adjustments (damage, expired removal, count corrections): signed quantity
+    fetchAll((a, b) =>
+      supabase.from('stock_adjustments').select('batch_id, qty_change').eq('branch_id', branchId).order('id').range(a, b),
+    ),
   ])
 
   const received = sumByBatch(grnItems)
   const sold = sumByBatch(billItems)
   const returned = sumByBatch(returnItems)
+  const adjusted = sumByBatch(adjustments, 'qty_change')
 
   const meds = new Map<string, { name: string; reorderLevel: number; mrp: number }>()
   for (const m of medicines) {
@@ -149,7 +154,7 @@ export async function fetchStockRows(branchId: string): Promise<StockRow[]> {
     const daysLeft = daysUntil(expiry_date, today)
     if (!med || daysLeft === null) continue
 
-    const stock = (received.get(id) ?? 0) - (sold.get(id) ?? 0) + (returned.get(id) ?? 0)
+    const stock = (received.get(id) ?? 0) - (sold.get(id) ?? 0) + (returned.get(id) ?? 0) + (adjusted.get(id) ?? 0)
     if (daysLeft >= 0 && stock > 0) sellable.set(medicine_id, (sellable.get(medicine_id) ?? 0) + stock)
 
     drafts.push({

@@ -6,6 +6,7 @@ import { LoadingScreen, MessageScreen } from './components/Screen'
 import { BranchSelect } from './pages/BranchSelect'
 import { Admin } from './pages/Admin'
 import { Billing } from './pages/Billing'
+import { Bills } from './pages/Bills'
 import { Customers } from './pages/Customers'
 import { Dashboard } from './pages/Dashboard'
 import { Dues } from './pages/Dues'
@@ -13,6 +14,7 @@ import { Login } from './pages/Login'
 import { Medicines } from './pages/Medicines'
 import { Purchases } from './pages/Purchases'
 import { Register } from './pages/Register'
+import { StockAdjust } from './pages/StockAdjust'
 import { Reports } from './pages/Reports'
 import { Icon } from './components/Icon'
 
@@ -103,6 +105,8 @@ export default function App() {
           <Route path="medicines" element={<Medicines />} />
           <Route path="purchases" element={<Purchases />} />
           <Route path="billing" element={<Billing />} />
+          <Route path="bills" element={<Bills />} />
+          <Route path="stock" element={<StockAdjust />} />
           <Route path="customers" element={<Customers />} />
           <Route path="dues" element={<Dues />} />
           <Route path="reports" element={<Reports />} />

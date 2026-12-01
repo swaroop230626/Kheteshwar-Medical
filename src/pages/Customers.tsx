@@ -13,7 +13,7 @@ import { useCustomers } from '../features/customers/hooks'
 const CAN_ADD = ['owner', 'branch_manager', 'billing_staff']
 const CAN_PAY = ['owner', 'branch_manager', 'billing_staff', 'accountant']
 
-type View = { kind: 'none' } | { kind: 'detail'; id: string } | { kind: 'new' }
+type View = { kind: 'none' } | { kind: 'detail'; id: string } | { kind: 'edit'; id: string } | { kind: 'new' }
 
 function CustomersInner({ branchId, branchName }: { branchId: string; branchName: string }) {
   const { profile } = useAuth()
@@ -36,7 +36,7 @@ function CustomersInner({ branchId, branchName }: { branchId: string; branchName
     })
   }, [customers, query, onlyDue])
 
-  const selected = view.kind === 'detail' ? customers.find((c) => c.id === view.id) : undefined
+  const selected = view.kind === 'detail' || view.kind === 'edit' ? customers.find((c) => c.id === view.id) : undefined
   const rightHasContent = view.kind !== 'none'
 
   return (
@@ -94,7 +94,7 @@ function CustomersInner({ branchId, branchName }: { branchId: string; branchName
             {state === 'ready' && visible.length > 0 && (
               <CustomerList
                 customers={visible}
-                selectedId={view.kind === 'detail' ? view.id : null}
+                selectedId={view.kind === 'detail' || view.kind === 'edit' ? view.id : null}
                 onSelect={(id) => { setNotice(null); setView({ kind: 'detail', id }) }}
               />
             )}
@@ -116,10 +116,39 @@ function CustomersInner({ branchId, branchName }: { branchId: string; branchName
           )}
 
           {view.kind === 'detail' && selected && (
-            <CustomerDetail key={selected.id} customer={selected} canPay={canPay} onChanged={reload} onClose={() => setView({ kind: 'none' })} />
+            <CustomerDetail
+              key={selected.id}
+              customer={selected}
+              canPay={canPay}
+              onChanged={reload}
+              onClose={() => setView({ kind: 'none' })}
+              onEdit={canAdd ? () => { setNotice(null); setView({ kind: 'edit', id: selected.id }) } : undefined}
+              canViewBills={['owner', 'branch_manager', 'billing_staff', 'accountant'].includes(role)}
+              canArchive={role === 'owner' || role === 'branch_manager'}
+              onArchived={() => {
+                setNotice('Customer યાદીમાંથી હટાવ્યો. જૂના bill અને હિસાબ સચવાયેલા છે.')
+                setView({ kind: 'none' })
+                reload()
+              }}
+            />
           )}
 
-          {view.kind === 'detail' && !selected && state === 'ready' && (
+          {view.kind === 'edit' && selected && (
+            <CustomerForm
+              key={selected.id}
+              branchId={branchId}
+              customer={selected}
+              canEditLimit={role === 'owner' || role === 'branch_manager'}
+              onCancel={() => setView({ kind: 'detail', id: selected.id })}
+              onSaved={() => {
+                setNotice('Customer ની વિગતો સુધારાઈ.')
+                setView({ kind: 'detail', id: selected.id })
+                reload()
+              }}
+            />
+          )}
+
+          {(view.kind === 'detail' || view.kind === 'edit') && !selected && state === 'ready' && (
             <p className="text-slate-600 dark:text-slate-400">Customer મળ્યો નથી.</p>
           )}
 

@@ -84,11 +84,20 @@ function translate(err: { message: string; code?: string }): string {
   if (m.includes('INVALID_AMOUNT')) return 'રકમ 0 થી વધુ હોવી જોઈએ.'
   if (m.includes('INVALID_MODE')) return 'Payment mode ખોટો છે.'
   if (m.includes('CUSTOMER_NOT_FOUND')) return 'Customer મળ્યો નથી અથવા તમને તેની પરવાનગી નથી.'
+  if (m.includes('HAS_BALANCE')) return 'આ customer નું બાકી છે. પહેલાં હિસાબ પૂરો કરો, પછી જ કાઢી શકાય.'
+  if (m.includes('INVALID_NAME')) return 'નામ લખવું જરૂરી છે.'
+  if (m.includes('INVALID_LIMIT')) return 'Credit limit 0 કે વધુ હોવી જોઈએ.'
+  if (m.includes('LIMIT_NOT_ALLOWED')) return 'Credit limit ફક્ત owner અને branch manager બદલી શકે.'
+  if (m.includes('NOT_ALLOWED')) return 'તમને આ customer સુધારવાની પરવાનગી નથી.'
   if (err.code === '23505') return 'આ phone નો customer પહેલેથી છે.'
   if (err.code === '23514') return 'Credit limit 0 કે વધુ હોવી જોઈએ.'
   if (err.code === '42501' || m.toLowerCase().includes('row-level security')) return 'તમને આ કામની પરવાનગી નથી.'
   if (err.code === 'PGRST202' || m.includes('Could not find the function')) {
-    return 'record_payment function Supabase માં બનાવ્યું નથી. supabase/record_payment.sql ચલાવો.'
+    return m.includes('archive_customer')
+      ? 'archive_customer function Supabase માં બનાવ્યું નથી. supabase/archive_customer.sql ચલાવો.'
+      : m.includes('update_customer')
+      ? 'update_customer function Supabase માં બનાવ્યું નથી. supabase/update_customer.sql ચલાવો.'
+      : 'record_payment function Supabase માં બનાવ્યું નથી. supabase/record_payment.sql ચલાવો.'
   }
   return 'સેવ થઈ શક્યું નહીં. કંઈ પણ સેવ થયું નથી.'
 }
@@ -122,6 +131,30 @@ export async function addCustomer(c: NewCustomer): Promise<ActionResult<null>> {
   }
 }
 
+export interface EditCustomer {
+  name: string
+  phone: string
+  address: string
+  creditLimit: number
+}
+
+// Balance is never sent: it only changes through bills, payments and returns.
+export async function updateCustomer(id: string, c: EditCustomer): Promise<ActionResult<null>> {
+  try {
+    const { error } = await supabase.rpc('update_customer', {
+      p_id: id,
+      p_name: c.name,
+      p_phone: c.phone,
+      p_address: c.address,
+      p_credit_limit: c.creditLimit,
+    })
+    if (error) return fail(error)
+    return { ok: true, data: null }
+  } catch (e) {
+    return { ok: false, message: 'ઇન્ટરનેટ કે server ની સમસ્યા.', technical: e instanceof Error ? e.message : String(e) }
+  }
+}
+
 export async function recordPayment(
   customerId: string,
   amount: number,
@@ -143,5 +176,51 @@ export async function recordPayment(
     return { ok: false, message: 'Payment સેવ થઈ, પણ જવાબ સમજાયો નહીં. યાદી ફરી લોડ કરો.', technical: JSON.stringify(res) }
   } catch (e) {
     return { ok: false, message: 'ઇન્ટરનેટ કે server ની સમસ્યા. ફરી તપાસો.', technical: e instanceof Error ? e.message : String(e) }
+  }
+}
+
+export interface CustomerBill {
+  id: string
+  billNo: string
+  date: string
+  total: number
+  cancelled: boolean
+  credit: number // part of the bill that went on credit (ઉધાર)
+}
+
+export async function fetchCustomerBills(customerId: string): Promise<CustomerBill[]> {
+  const { data, error } = await supabase
+    .from('bills')
+    .select('id, bill_no, bill_date, total_amount, deleted_at, bill_payments(method, amount)')
+    .eq('customer_id', customerId)
+    .order('bill_date', { ascending: false })
+    .limit(20)
+  if (error) throw new Error(error.message)
+  const out: CustomerBill[] = []
+  for (const r of (data ?? []) as unknown[]) {
+    if (!isRecord(r) || typeof r.id !== 'string' || typeof r.bill_no !== 'string') continue
+    const pays = Array.isArray(r.bill_payments) ? (r.bill_payments as unknown[]) : []
+    let credit = 0
+    for (const p of pays) if (isRecord(p) && p.method === 'credit') credit += toNum(p.amount) ?? 0
+    out.push({
+      id: r.id,
+      billNo: r.bill_no,
+      date: typeof r.bill_date === 'string' ? r.bill_date : '',
+      total: toNum(r.total_amount) ?? 0,
+      cancelled: typeof r.deleted_at === 'string',
+      credit,
+    })
+  }
+  return out
+}
+
+// Hides the customer from the lists. History stays. Refused while money is still owed.
+export async function archiveCustomer(id: string): Promise<ActionResult<null>> {
+  try {
+    const { error } = await supabase.rpc('archive_customer', { p_id: id })
+    if (error) return fail(error)
+    return { ok: true, data: null }
+  } catch (e) {
+    return { ok: false, message: 'ઇન્ટરનેટ કે server ની સમસ્યા.', technical: e instanceof Error ? e.message : String(e) }
   }
 }

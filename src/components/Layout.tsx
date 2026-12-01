@@ -20,7 +20,9 @@ const GROUPS: { title: string; items: NavItem[] }[] = [
     items: [
       { to: '/', label: 'Dashboard', icon: 'grid', end: true },
       { to: '/billing', label: 'Billing', icon: 'receipt', roles: ['owner', 'branch_manager', 'billing_staff'] },
+      { to: '/bills', label: 'Bills', icon: 'list', roles: ['owner', 'branch_manager', 'billing_staff', 'accountant'] },
       { to: '/medicines', label: 'Medicines', icon: 'pill' },
+      { to: '/stock', label: 'Stock સુધારો', icon: 'layers', roles: ['owner', 'branch_manager', 'store_keeper'] },
       { to: '/purchases', label: 'Purchases', icon: 'truck' },
       { to: '/customers', label: 'Customers', icon: 'users' },
     ],

@@ -2,6 +2,8 @@ import { useRef, useState, type FormEvent } from 'react'
 import { Icon } from '../../components/Icon'
 import { Avatar, Notice } from '../../components/ui'
 import { recordPayment, type Customer, type LedgerEntry } from './api'
+import { ArchiveSection } from './ArchiveSection'
+import { BillHistory } from './BillHistory'
 import { BalanceBadge, Skeleton, money } from './BalanceBadge'
 import { useLedger } from './hooks'
 
@@ -49,9 +51,13 @@ interface Props {
   canPay: boolean
   onChanged: () => void
   onClose: () => void
+  onEdit?: () => void // set = show the Edit button
+  canViewBills?: boolean // may open bills in the Bills page
+  canArchive?: boolean // owner / branch manager
+  onArchived?: () => void
 }
 
-export function CustomerDetail({ customer, canPay, onChanged, onClose }: Props) {
+export function CustomerDetail({ customer, canPay, onChanged, onClose, onEdit, canViewBills = false, canArchive = false, onArchived }: Props) {
   const { entries, state, reload } = useLedger(customer.id)
   const [amount, setAmount] = useState('')
   const [mode, setMode] = useState('cash')
@@ -99,10 +105,18 @@ export function CustomerDetail({ customer, canPay, onChanged, onClose }: Props) 
               </p>
             </div>
           </div>
-          <button type="button" className="btn-ghost gap-2 lg:hidden" onClick={onClose}>
-            <Icon name="arrowLeft" />
-            પાછા
-          </button>
+          <div className="flex shrink-0 flex-wrap justify-end gap-2">
+            {onEdit && (
+              <button type="button" className="btn-ghost gap-2" onClick={onEdit}>
+                <Icon name="edit" />
+                સુધારો
+              </button>
+            )}
+            <button type="button" className="btn-ghost gap-2 lg:hidden" onClick={onClose}>
+              <Icon name="arrowLeft" />
+              પાછા
+            </button>
+          </div>
         </div>
         <dl className="mt-3 grid grid-cols-2 gap-3 text-sm">
           <div>
@@ -183,6 +197,10 @@ export function CustomerDetail({ customer, canPay, onChanged, onClose }: Props) 
           </ul>
         )}
       </section>
+
+      <BillHistory customerId={customer.id} canView={canViewBills} />
+
+      {canArchive && onArchived && <ArchiveSection customer={customer} onArchived={onArchived} />}
     </div>
   )
 }
